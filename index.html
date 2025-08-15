@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>スマボくん｜レベルアップ・クイズ（5問×一問一答）</title>
+  <style>
+    :root{
+      --bg:#e0f7fa;           /* 明るい水色背景 */
+      --panel:#ffffffcc;      /* 半透明白で読みやすく */
+      --card:#ffffff;         /* 白背景のカード */
+      --text:#0f172a;         /* 濃い文字色 */
+      --muted:#4b5563;        /* muted text */
+      --accent:#0288d1;       /* アクセントは青系 */
+      --win:#22c55e;          /* emerald-500 */
+      --lose:#ef4444;         /* red-500 */
+      --brand:#7c3aed;        /* violet-600 */
+      --border:#e5e7eb;       /* gray-200 */
+    }
+    html,body{height:100%;}
+    body{
+      margin:0; background:var(--bg);
+      color:var(--text); 
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, "ヒラギノ角ゴ ProN", "Hiragino Kaku Gothic ProN", "游ゴシック体", YuGothic, "メイリオ", Meiryo, sans-serif;
+    }
+    .wrap{max-width:1100px; margin:0 auto; padding:24px;}
+    header{display:flex; align-items:center; gap:12px; margin-bottom:16px;}
+    .logo{width:44px; height:44px; border-radius:12px; background:linear-gradient(135deg, var(--brand), var(--accent)); display:grid; place-items:center; font-weight:900; color:white; box-shadow:0 4px 12px rgba(0,0,0,.12)}
+    .title h1{margin:0; font-size:clamp(22px,2.8vw,32px);} 
+    .title small{color:var(--muted)}
+
+    .board{display:grid; grid-template-columns: 300px 1fr; gap:16px;}
+    @media (max-width:900px){ .board{grid-template-columns: 1fr;}}
+
+    .panel{background:var(--panel); border-radius:16px; box-shadow:0 4px 20px rgba(0,0,0,0.08); border:1px solid var(--border)}
+    .side{padding:16px;}
+    .main{padding:16px;}
+
+    .stat{display:grid; gap:10px;}
+    .row{display:flex; align-items:center; justify-content:space-between; gap:8px;}
+    .bar{height:10px; background:#eef2ff; border-radius:999px; overflow:hidden; border:1px solid var(--border)}
+    .bar>i{display:block; height:100%; width:0%; background:linear-gradient(90deg, var(--accent), #10b981);}    
+
+    .btn{appearance:none; border:none; background:linear-gradient(135deg, #e2e8f0, #f8fafc); color:var(--text); padding:12px 14px; border-radius:10px; cursor:pointer; font-weight:700; border:1px solid var(--border);}
+    .btn:hover{filter:brightness(1.03)}
+    .btn.primary{background:linear-gradient(135deg, var(--brand), var(--accent)); color:#fff; border-color:transparent;}
+    .btn.ghost{background:#ffffff; border:1px dashed #cbd5e1;}
+
+    .question-card{background:var(--card); border:1px solid var(--border); border-radius:16px; padding:16px;}
+    .chips{display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px}
+    .chip{font-size:12px; color:#0b1020; background:linear-gradient(135deg, #bae6fd, #ddd6fe); padding:4px 8px; border-radius:999px;}
+
+    .qtext{font-size:18px; line-height:1.7; margin:8px 0 12px}
+    .choices{display:grid; gap:10px}
+    .choice{border:1px solid var(--border); border-radius:12px; padding:12px; background:#ffffff; cursor:pointer; display:grid; grid-template-columns:auto 1fr; gap:12px; align-items:center}
+    .choice .key{font-weight:900; color:#6b7280}
+    .choice.correct{border-color:var(--win); box-shadow:0 0 0 2px #22c55e33 inset}
+    .choice.wrong{border-color:var(--lose); box-shadow:0 0 0 2px #ef444433 inset}
+    .choice[aria-disabled="true"]{opacity:.9; pointer-events:none}
+
+    .footer{display:flex; gap:10px; justify-content:flex-end; margin-top:12px}
+
+    .review{display:grid; gap:12px}
+    .review-item{border:1px solid var(--border); border-radius:12px; padding:12px; background:#fff}
+    .review-item h4{margin:0 0 8px 0}
+    .ok{color:var(--win)}
+    .ng{color:var(--lose)}
+
+    .brand-name{font-weight:800}
+
+    /* --- Pixel character --- */
+    canvas#char{width:100%; aspect-ratio:1/1; image-rendering: pixelated; background:#f0f9ff; border-radius:12px; border:1px solid var(--border)}
+    .char-wrap{display:grid; gap:8px}
+    .char-caption{font-size:12px; color:var(--muted)}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="logo">SB</div>
+      <div class="title">
+        <h1><span class="brand-name">スマボくん</span>｜レベルアップ・クイズ</h1>
+        <small>5問中5問正解でクリア → レベル+1。全問終了後に解説が表示されます。</small>
+      </div>
+    </header>
+
+    <div class="board">
+      <!-- Side: status & character -->
+      <aside class="panel side">
+        <div class="char-wrap">
+          <canvas id="char" width="32" height="32" aria-label="スマボくん・ドット絵"></canvas>
+          <div class="char-caption">ドット絵（低解像度）。レベルが上がると少し豪華に！</div>
+        </div>
+        <hr style="border:0; border-top:1px solid var(--border); margin:14px 0">
+        <div class="stat">
+          <div class="row"><span>レベル</span><strong id="lv">1</strong></div>
+          <div class="row"><span>今ラウンドの正解数</span><strong id="score">0/5</strong></div>
+          <div class="row"><span>進捗</span><span id="step">1 / 5</span></div>
+          <div class="bar" aria-label="進捗バー"><i id="bar" style="width:0%"></i></div>
+          <div class="row" style="gap:8px; flex-wrap:wrap;">
+            <button id="btnStart" class="btn primary" type="button">ラウンド開始</button>
+            <button id="btnReset" class="btn ghost" type="button">レベル初期化</button>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Main: quiz area -->
+      <main class="panel main">
+        <div id="stage">
+          <div class="question-card">
+            <div class="chips"><span class="chip">一問一答</span><span class="chip">ランダム5問</span></div>
+            <p class="qtext">左の「ラウンド開始」を押すと、60問の中からランダムに5問が出題されます。全問正解でクリアするとレベルが1上がります。ラウンド終了後に全問の解説がまとめて表示されます。</p>
+            <div class="footer">
+              <button class="btn primary" id="startInMain">今すぐ始める</button>
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <script>
+  // ======================= 質問データ =======================
+  /** Question format
+   * { cat: "カテゴリ名", q:"問題文", choices:["A) ..","B) ..","C) ..","D) .."], ans:0-3, exp:"解説" }
+   */
+  const QUESTIONS = [
+    // 1. ビジネスマナー（10問）
+    {cat:'ビジネスマナー', q:'名刺交換の際、名刺はどちらの手で差し出すのが正しいか。', choices:['A) 左手','B) 右手','C) 両手','D) 机の上に置く'], ans:2, exp:'名刺は両手で丁寧に差し出すのが基本。'},
+    {cat:'ビジネスマナー', q:'商談で遅刻しそうな場合、最も適切な対応はどれか。', choices:['A) 到着後に謝る','B) 無断で遅れる','C) 事前に電話連絡する','D) メールで済ませる'], ans:2, exp:'遅刻しそうな場合は、事前に電話で謝罪と到着予定時刻を伝える。'},
+    {cat:'ビジネスマナー', q:'上司に資料を渡すとき、正しい向きはどれか。', choices:['A) 自分側に文字が読める向き','B) 上司側に文字が読める向き','C) 向きは関係ない','D) 縦向き'], ans:1, exp:'相手がすぐ読める向き（相手側に正対）で渡す。'},
+    {cat:'ビジネスマナー', q:'電話応対で最初に述べるべきはどれか。', choices:['A) 相手の名前','B) 自社名と自分の名前','C) 用件','D) 日付'], ans:1, exp:'電話はまず社名と自分の名前を名乗るのが基本。'},
+    {cat:'ビジネスマナー', q:'ビジネスメールの件名として適切なのはどれか。', choices:['A) お願い','B) 件名なし','C) ○○の件につきまして','D) お疲れ様です'], ans:2, exp:'内容が具体的に分かる件名が望ましい。'},
+    {cat:'ビジネスマナー', q:'社内で廊下ですれ違った際の基本的な態度として正しいのはどれか。', choices:['A) 無言','B) 軽く会釈','C) 深々とお辞儀','D) 立ち止まって話す'], ans:1, exp:'廊下では軽く会釈が基本。'},
+    {cat:'ビジネスマナー', q:'打ち合わせでの席次に関して、上座はどこか。', choices:['A) 出入口から最も遠い席','B) 出入口の近く','C) 真ん中','D) 隅の席'], ans:0, exp:'出入口から最も遠い席が上座とされることが多い。'},
+    {cat:'ビジネスマナー', q:'上司からの依頼が難しい場合の対応で最も望ましいのはどれか。', choices:['A) すぐに断る','B) 他の人に回す','C) 期限や条件を相談する','D) 無理して引き受ける'], ans:2, exp:'難しい場合は条件や期限の相談・調整をするのが適切。'},
+    {cat:'ビジネスマナー', q:'名刺を受け取る際の正しい行動はどれか。', choices:['A) 座ったまま受け取る','B) 両手で受け取り、名前を確認する','C) 片手で受け取る','D) 受け取ったらすぐしまう'], ans:1, exp:'立って両手で受け取り、名前・役職を確認してから名刺入れへ。'},
+    {cat:'ビジネスマナー', q:'会議で発言するときの基本はどれか。', choices:['A) 相手の発言中に割り込む','B) 資料を見ながら淡々と話す','C) 要点を簡潔に話す','D) 長く詳細に話す'], ans:2, exp:'会議では要点を簡潔・明瞭に伝えるのが基本。'},
+
+    // 2. マネジメントスキル（10問）
+    {cat:'マネジメント', q:'メンバーに業務を任せる行為を何というか。', choices:['A) コーチング','B) デリゲーション','C) フィードバック','D) モニタリング'], ans:1, exp:'デリゲーションは権限や業務の委任。'},
+    {cat:'マネジメント', q:'チームの目標設定に有効な原則はどれか。', choices:['A) SMART原則','B) PDCA','C) SWOT','D) KGI'], ans:0, exp:'SMART：Specific, Measurable, Achievable, Relevant, Time-bound。'},
+    {cat:'マネジメント', q:'部下のモチベーションを高めるために必要なのはどれか。', choices:['A) 結果だけ評価する','B) 過程も評価する','C) 過程は無視する','D) 厳しく叱る'], ans:1, exp:'プロセス評価は成長促進と内発的動機づけに有効。'},
+    {cat:'マネジメント', q:'会議で意見が対立した場合、最も望ましい対応はどれか。', choices:['A) 強い方の意見を採用する','B) 多数決で決める','C) 事実と目的に基づいて整理する','D) 決定を先延ばしする'], ans:2, exp:'事実・目的ベースで論点整理し建設的に合意形成する。'},
+    {cat:'マネジメント', q:'問題解決の第一歩はどれか。', choices:['A) 解決策を考える','B) 原因を特定する','C) 責任者を決める','D) 予算を組む'], ans:1, exp:'原因特定（As-Is分析）が起点。'},
+    {cat:'マネジメント', q:'OJTの正しい意味はどれか。', choices:['A) 現場で実務を通じて教育する','B) 講義形式で教育する','C) 外部研修で学ぶ','D) 自習する'], ans:0, exp:'On-the-Job Training＝実務を通じた指導。'},
+    {cat:'マネジメント', q:'フィードバックを行う際に避けるべきことはどれか。', choices:['A) 行動に基づいて話す','B) 人格批判をする','C) 具体例を示す','D) 改善案を提案する'], ans:1, exp:'人格批判は防衛反応を招き逆効果。'},
+    {cat:'マネジメント', q:'チームビルディングの目的はどれか。', choices:['A) 個人の評価向上','B) チームの信頼関係と協力体制構築','C) 人員削減','D) 成績競争'], ans:1, exp:'相互信頼と協働を高めるのが主目的。'},
+    {cat:'マネジメント', q:'進捗管理に役立つものはどれか。', choices:['A) ガントチャート','B) SWOT分析','C) バランススコアカード','D) PEST分析'], ans:0, exp:'工程・期限可視化にガントチャートが有効。'},
+    {cat:'マネジメント', q:'部下の成長を支援する方法として最も適切なのはどれか。', choices:['A) 失敗の機会を与える','B) 失敗を避けさせる','C) 同じ仕事だけ任せる','D) 詳細まで指示する'], ans:0, exp:'挑戦と学習機会の提供が成長に不可欠。'},
+
+    // 3. PC基礎スキル（10問）
+    {cat:'PC基礎', q:'キーボードの「Ctrl + C」は何の操作か。', choices:['A) コピー','B) ペースト','C) 切り取り','D) 保存'], ans:0, exp:'Ctrl+Cはコピー。'},
+    {cat:'PC基礎', q:'Excelで合計を計算する関数はどれか。', choices:['A) SUM','B) COUNT','C) AVERAGE','D) MAX'], ans:0, exp:'SUMで合計を算出。'},
+    {cat:'PC基礎', q:'ファイルを削除したとき、一時的に保存される場所はどれか。', choices:['A) マイドキュメント','B) ごみ箱','C) デスクトップ','D) ショートカット'], ans:1, exp:'通常はごみ箱へ移動（設定により即削除の場合あり）。'},
+    {cat:'PC基礎', q:'インターネットのURLで「https」の「s」が意味するのはどれか。', choices:['A) セキュア通信','B) サーバー','C) ショッピング','D) シンプル'], ans:0, exp:'httpsは暗号化された安全な通信。'},
+    {cat:'PC基礎', q:'Wordで文字を太字にするショートカットキーはどれか。', choices:['A) Ctrl + B','B) Ctrl + I','C) Ctrl + U','D) Ctrl + T'], ans:0, exp:'Ctrl+Bでボールド。'},
+    {cat:'PC基礎', q:'PDFファイルの特徴として正しいのはどれか。', choices:['A) 編集しやすい','B) どの環境でも同じ表示になりやすい','C) 容量が必ず小さい','D) 動画を含められない'], ans:1, exp:'レイアウトの互換性が高いのが特長。'},
+    {cat:'PC基礎', q:'クラウドストレージサービスの例として適切なのはどれか。', choices:['A) Google Drive','B) Excel','C) Zoom','D) Windows'], ans:0, exp:'Google Driveは代表的なクラウドストレージ。'},
+    {cat:'PC基礎', q:'PCがフリーズしたとき、まず行うべき行動はどれか。', choices:['A) 電源コードを抜く','B) Ctrl + Alt + Deleteを試す','C) 机を叩く','D) 放置する'], ans:1, exp:'まずはタスクマネージャー呼び出し等の安全な操作を試す。'},
+    {cat:'PC基礎', q:'「Ctrl + Z」は何の操作か。', choices:['A) やり直し','B) 元に戻す','C) 保存','D) 開く'], ans:1, exp:'直前操作の取り消しがCtrl+Z。'},
+    {cat:'PC基礎', q:'USBメモリを抜く前に推奨される操作はどれか。', choices:['A) すぐ抜く','B) 安全な取り外し','C) 再起動','D) フォーマット'], ans:1, exp:'安全な取り外しでデータ損傷を防ぐ。'},
+
+    // 4. 情報セキュリティ（10問）
+    {cat:'情報セキュリティ', q:'強固なパスワードの条件として適切なのはどれか。', choices:['A) 短くて覚えやすい','B) 英数字と記号を組み合わせる','C) 生年月日','D) 同じ文字を繰り返す'], ans:1, exp:'十分な長さと複雑性（大/小文字・数字・記号の組合せ）。'},
+    {cat:'情報セキュリティ', q:'フィッシングメールの特徴として誤っているのはどれか。', choices:['A) 不自然な日本語','B) 急かす文面','C) 公式サイトそっくりのリンク','D) 常に安全である'], ans:3, exp:'フィッシングは安全ではない。'},
+    {cat:'情報セキュリティ', q:'公共Wi-Fi利用時に避けるべき行動はどれか。', choices:['A) SNS閲覧','B) オンラインバンキング','C) ニュース閲覧','D) 動画視聴'], ans:1, exp:'機密情報の送受信は避ける。'},
+    {cat:'情報セキュリティ', q:'情報漏えいを防ぐための基本行動はどれか。', choices:['A) 画面ロックを設定する','B) パスワードを紙に書く','C) USBは常時差しっぱなし','D) 不要な人に共有する'], ans:0, exp:'端末ロック・最小権限・共有最小化が基本。'},
+    {cat:'情報セキュリティ', q:'マルウェアの例として正しいのはどれか。', choices:['A) ウイルス','B) スプレッドシート','C) PDF','D) プリンタ'], ans:0, exp:'ウイルスはマルウェアの代表例。'},
+    {cat:'情報セキュリティ', q:'社外持ち出し禁止の資料を自宅に持ち帰る行為は何と呼ばれるか。', choices:['A) 適切な運用','B) 情報漏えい','C) セキュア通信','D) ファイル共有'], ans:1, exp:'許可なき持ち出しは漏えいリスク。'},
+    {cat:'情報セキュリティ', q:'ワンクリック詐欺とは何か。', choices:['A) ネット通販で即日発送されること','B) リンクをクリックするだけで請求が来る詐欺','C) SNSで「いいね」を押すこと','D) 高速通信の仕組み'], ans:1, exp:'クリックだけで不正請求が発生する詐欺手口。'},
+    {cat:'情報セキュリティ', q:'ソーシャルエンジニアリングとは何か。', choices:['A) SNSでのマーケティング手法','B) 人間の心理を突いて情報を盗む手口','C) プログラムのバグ修正','D) 検索エンジンの最適化'], ans:1, exp:'人の隙を突く情報詐取手法。'},
+    {cat:'情報セキュリティ', q:'ファイルを暗号化する目的はどれか。', choices:['A) 容量削減','B) 不正アクセス防止','C) 読みやすくする','D) 高速化'], ans:1, exp:'暗号化は内容を不可読化し漏えい対策に有効。'},
+    {cat:'情報セキュリティ', q:'メールに添付された不明なファイルを開く前にすべきことはどれか。', choices:['A) 即開く','B) 送信元と内容を確認する','C) 印刷する','D) 保存して放置'], ans:1, exp:'送信元・文面・拡張子・ウイルススキャンを確認。'},
+
+    // 5. 7つの習慣（10問）
+    {cat:'7つの習慣', q:'第1の習慣はどれか。', choices:['A) 主体的である','B) 最後を思い描くことから始める','C) 最優先事項を優先する','D) 相手を理解する'], ans:0, exp:'第1の習慣は「主体的である」。'},
+    {cat:'7つの習慣', q:'「緊急ではないが重要」な活動の例はどれか。', choices:['A) 計画立案','B) クレーム対応','C) 無駄話','D) 締切当日の作業'], ans:0, exp:'計画・準備・予防は第II領域（重要・緊急でない）。'},
+    {cat:'7つの習慣', q:'相手を理解しようとする態度はどの習慣にあたるか。', choices:['A) 第4の習慣','B) 第5の習慣','C) 第6の習慣','D) 第7の習慣'], ans:1, exp:'第5の習慣「理解してから理解される」。'},
+    {cat:'7つの習慣', q:'第2の習慣「終わりを思い描くことから始める」は何を意味するか。', choices:['A) 結果をイメージして行動計画を立てること','B) 最後までやりきること','C) 終わる前に休憩すること','D) 期限を守ること'], ans:0, exp:'望む結果から逆算して行動を設計する。'},
+    {cat:'7つの習慣', q:'「ウィン-ウィンを考える」は何番目の習慣か。', choices:['A) 第3','B) 第4','C) 第5','D) 第6'], ans:1, exp:'第4の習慣が「Win-Winを考える」。'},
+    {cat:'7つの習慣', q:'刃を研ぐ習慣はどれか。', choices:['A) 第6','B) 第7','C) 第2','D) 第1'], ans:1, exp:'自己再新再生＝第7の習慣。'},
+    {cat:'7つの習慣', q:'第3の習慣は何か。', choices:['A) 最優先事項を優先する','B) 主体的である','C) 相乗効果を発揮する','D) 理解してから理解される'], ans:0, exp:'時間管理では重要事項の優先が核。'},
+    {cat:'7つの習慣', q:'第6の習慣「相乗効果を発揮する」とは何を意味するか。', choices:['A) 競争に勝つ','B) 協力してより良い結果を生む','C) 相手を説得する','D) 仕事を早く終える'], ans:1, exp:'多様性を活かし協働で成果を高める。'},
+    {cat:'7つの習慣', q:'「パラダイムシフト」とは何か。', choices:['A) 視点や考え方が大きく変わること','B) 仕事の効率が上がること','C) 休暇を取ること','D) 物理的移動'], ans:0, exp:'ものの見方・前提が転換すること。'},
+    {cat:'7つの習慣', q:'「自分の影響の輪に集中する」とはどの習慣に関連するか。', choices:['A) 第1','B) 第2','C) 第3','D) 第4'], ans:0, exp:'主体性（第1の習慣）に紐づく考え方。'},
+
+    // 6. コンプライアンス（10問）
+    {cat:'コンプライアンス', q:'コンプライアンスの意味はどれか。', choices:['A) 法令遵守','B) 成績向上','C) 利益最大化','D) 顧客満足'], ans:0, exp:'法令・規範の遵守と倫理に沿う行動。'},
+    {cat:'コンプライアンス', q:'企業がコンプライアンスを守る目的はどれか。', choices:['A) 罰則回避と信頼確保','B) 競合に勝つため','C) 売上向上だけ','D) 社員削減'], ans:0, exp:'社会的信頼の維持・法的リスク回避。'},
+    {cat:'コンプライアンス', q:'インサイダー取引とは何か。', choices:['A) 社外秘情報を使って株取引をすること','B) 社員間の取引','C) 海外との取引','D) ネット通販'], ans:0, exp:'未公表の重要事実を利用した違法な株取引。'},
+    {cat:'コンプライアンス', q:'贈収賄は何を指すか。', choices:['A) 正当な報酬','B) 不正な利益の授受','C) 社内表彰','D) セールス活動'], ans:1, exp:'職務に関して不正な利益を授受する行為。'},
+    {cat:'コンプライアンス', q:'個人情報保護法の対象はどれか。', choices:['A) 名前や住所など個人を特定できる情報','B) 企業の売上高','C) 天気予報','D) 公開されている電話番号のみ'], ans:0, exp:'個人を識別できる情報全般が対象。'},
+    {cat:'コンプライアンス', q:'ハラスメント防止もコンプライアンスに含まれる。正しいか。', choices:['A) 正しい','B) 誤り'], ans:0, exp:'職場環境配慮は重要なコンプライアンス領域。'},
+    {cat:'コンプライアンス', q:'SNSでの不適切な発言が企業に与える影響として正しいのはどれか。', choices:['A) 信頼低下','B) 売上増加','C) 影響なし','D) 採用増加'], ans:0, exp:'レピュテーション低下・炎上のリスクがある。'},
+    {cat:'コンプライアンス', q:'内部通報制度の目的はどれか。', choices:['A) 不正行為の早期発見・是正','B) 営業成績の共有','C) 採用活動','D) 販売促進'], ans:0, exp:'不正の早期検知と是正を促す仕組み。'},
+    {cat:'コンプライアンス', q:'企業倫理とは何か。', choices:['A) 利益優先の考え方','B) 社会的責任や公正な行動を重視する考え方','C) 成果主義','D) 業務効率化'], ans:1, exp:'倫理は社会的責任と公正の重視。'},
+    {cat:'コンプライアンス', q:'コンプライアンス違反が発覚した場合、最も適切な初期対応はどれか。', choices:['A) 隠す','B) 速やかに報告・対策する','C) 放置する','D) 責任者を処分だけする'], ans:1, exp:'迅速な報告・事実確認・是正対応が肝要。'}
+  ];
+
+  // ======================= 状態管理 =======================
+  const STATE = {
+    level: Number(localStorage.getItem('smabo_level')||'1'),
+    pool: [],       // ランダム抽出された5問
+    index: 0,       // 現在の問題インデックス
+    score: 0,       // 正解数
+    answers: []     // {qObj, user, correct}
+  };
+
+  // ======================= DOM取得 =======================
+  const el = {
+    lv: document.getElementById('lv'),
+    score: document.getElementById('score'),
+    step: document.getElementById('step'),
+    bar: document.getElementById('bar'),
+    btnStart: document.getElementById('btnStart'),
+    btnReset: document.getElementById('btnReset'),
+    startInMain: document.getElementById('startInMain'),
+    stage: document.getElementById('stage'),
+    char: document.getElementById('char')
+  };
+
+  // ======================= 便利関数 =======================
+  function shuffle(arr){
+    const a = arr.slice();
+    for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]] }
+    return a;
+  }
+  function sampleN(arr, n){ return shuffle(arr).slice(0, n); }
+  function setProgress(){
+    el.lv.textContent = STATE.level;
+    el.score.textContent = `${STATE.score}/5`;
+    el.step.textContent = `${Math.min(STATE.index+1,5)} / 5`;
+    el.bar.style.width = `${(STATE.index/5)*100}%`;
+    drawCharacter();
+  }
+  function saveLevel(){ localStorage.setItem('smabo_level', String(STATE.level)); }
+
+  // ======================= キャラクター（ドット絵） =======================
+  /**
+   * 32x32 canvas に簡易ドット絵を描画。レベルに応じて装飾を増やす。
+   */
+  function drawPixel(ctx,x,y,color){ ctx.fillStyle=color; ctx.fillRect(x,y,1,1); }
+  function drawCharacter(){
+    const ctx = el.char.getContext('2d');
+    if(!ctx) return; // 念のため
+    // 背景クリア
+    ctx.fillStyle = '#f0f9ff';
+    ctx.fillRect(0,0,32,32);
+
+    // 本体（スマボくん）ベース：丸っこいスライム風
+    const body = '#7dd3fc'; // base cyan
+    const edge = '#0ea5b7';
+    // 体
+    ctx.fillStyle = body; ctx.beginPath(); ctx.arc(16,20,10,0,Math.PI*2); ctx.fill();
+    // 影輪郭
+    ctx.strokeStyle=edge; ctx.beginPath(); ctx.arc(16,20,10,0,Math.PI*2); ctx.stroke();
+    // 目
+    drawPixel(ctx,12,17,'#0b1020'); drawPixel(ctx,20,17,'#0b1020');
+    drawPixel(ctx,12,18,'#0b1020'); drawPixel(ctx,20,18,'#0b1020');
+    // ほっぺ
+    drawPixel(ctx,10,20,'#22d3ee'); drawPixel(ctx,22,20,'#22d3ee');
+
+    // レベルに応じた装備
+    const lv = STATE.level;
+    if(lv>=2){ // 王冠の芽
+      drawPixel(ctx,16,7,'#f59e0b'); drawPixel(ctx,15,8,'#f59e0b'); drawPixel(ctx,17,8,'#f59e0b');
+    }
+    if(lv>=4){ // 小さな王冠
+      drawPixel(ctx,14,6,'#f59e0b'); drawPixel(ctx,16,6,'#f59e0b'); drawPixel(ctx,18,6,'#f59e0b');
+      drawPixel(ctx,15,7,'#fde68a'); drawPixel(ctx,16,7,'#fde68a'); drawPixel(ctx,17,7,'#fde68a');
+    }
+    if(lv>=6){ // マフラー
+      drawPixel(ctx,10,22,'#a78bfa'); drawPixel(ctx,11,22,'#a78bfa'); drawPixel(ctx,12,22,'#a78bfa');
+      drawPixel(ctx,20,22,'#a78bfa'); drawPixel(ctx,21,22,'#a78bfa');
+    }
+    if(lv>=8){ // 星エフェクト
+      drawPixel(ctx,6,6,'#22d3ee'); drawPixel(ctx,25,9,'#22d3ee'); drawPixel(ctx,8,12,'#22d3ee');
+    }
+    if(lv>=10){ // オーラ
+      ctx.strokeStyle = '#22d3ee66'; ctx.beginPath(); ctx.arc(16,20,12,0,Math.PI*2); ctx.stroke();
+    }
+  }
+
+  // ======================= 画面遷移 =======================
+  function showQuestion(){
+    const i = STATE.index;
+    const q = STATE.pool[i];
+    el.stage.innerHTML = '';
+    const card = document.createElement('div');
+    card.className = 'question-card';
+    card.innerHTML = `
+      <div class="chips"><span class="chip">${q.cat}</span><span class="chip">Q${i+1} / 5</span></div>
+      <div class="qtext">${q.q}</div>
+      <div class="choices"></div>
+      <div class="footer"><button class="btn" id="btnSkip" type="button">次へ</button></div>
+    `;
+    const choices = card.querySelector('.choices');
+    q.choices.forEach((t,idx)=>{
+      const opt = document.createElement('button');
+      opt.className = 'choice';
+      opt.innerHTML = `<span class="key">${'ABCD'[idx]}</span><span>${t.replace(/^\w\)\s*/,'')}</span>`;
+      opt.addEventListener('click', ()=> selectChoice(idx, opt, card, q));
+      choices.appendChild(opt);
+    });
+    el.stage.appendChild(card);
+
+    // スキップ（未回答のまま次へ）
+    card.querySelector('#btnSkip').addEventListener('click', ()=>{
+      lockChoices(card, q.ans, null);
+      recordAnswer(q, null);
+      nextStep();
+    });
+
+    setProgress();
+  }
+
+  function lockChoices(card, correctIndex, chosenIndex){
+    card.querySelectorAll('.choice').forEach((b,idx)=>{
+      b.setAttribute('aria-disabled','true');
+      if(idx===correctIndex) b.classList.add('correct');
+      if(chosenIndex!=null && idx===chosenIndex && chosenIndex!==correctIndex) b.classList.add('wrong');
+    });
+  }
+
+  function selectChoice(idx, btn, card, q){
+    const correct = (idx===q.ans);
+    if(correct) STATE.score++;
+    lockChoices(card, q.ans, idx);
+    recordAnswer(q, idx);
+    nextStep();
+  }
+
+  function recordAnswer(q, userIdx){
+    STATE.answers.push({
+      cat: q.cat,
+      q: q.q,
+      choices: q.choices,
+      ans: q.ans,
+      user: userIdx,
+      exp: q.exp
+    });
+  }
+
+  function nextStep(){
+    STATE.index++;
+    setTimeout(()=>{
+      if(STATE.index<5){
+        showQuestion();
+      } else {
+        showReview();
+      }
+    }, 250);
+  }
+
+  function showReview(){
+    el.bar.style.width = '100%';
+    const cleared = (STATE.score===5);
+    if(cleared){ STATE.level++; saveLevel(); }
+
+    const wrap = document.createElement('div');
+    wrap.className = 'review';
+    const head = document.createElement('div');
+    head.className = 'question-card';
+    head.innerHTML = `
+      <div class="chips"><span class="chip">結果</span><span class="chip">解説</span></div>
+      <h2 style="margin:0 0 8px 0">${cleared? '🎉 全問正解！レベルアップ！' : '結果発表'}</h2>
+      <p style="margin:0 0 8px 0">正解数：<strong>${STATE.score} / 5</strong>　現在レベル：<strong>${STATE.level}</strong></p>
+      <div class="footer">
+        <button class="btn" id="btnRetry">同じラウンドをもう一度</button>
+        <button class="btn primary" id="btnNext">次のラウンドへ</button>
+      </div>
+    `;
+    wrap.appendChild(head);
+
+    STATE.answers.forEach((a,i)=>{
+      const item = document.createElement('div');
+      const userText = (a.user==null? '未回答' : `${'ABCD'[a.user]}) ${a.choices[a.user].replace(/^\w\)\s*/, '')}`);
+      const ansText = `${'ABCD'[a.ans]}) ${a.choices[a.ans].replace(/^\w\)\s*/, '')}`;
+      const ok = (a.user===a.ans);
+      item.className = 'review-item';
+      item.innerHTML = `
+        <h4>Q${i+1}. [${a.cat}] ${a.q}</h4>
+        <div>あなたの回答：<strong class="${ok?'ok':'ng'}">${userText}</strong></div>
+        <div>正解：<strong>${ansText}</strong></div>
+        <details style="margin-top:6px"><summary>解説を見る</summary><p style="margin:6px 0 0">${a.exp}</p></details>
+      `;
+      wrap.appendChild(item);
+    });
+
+    el.stage.innerHTML = '';
+    el.stage.appendChild(wrap);
+
+    document.getElementById('btnRetry').addEventListener('click', ()=>{
+      // 同じ5問で再挑戦
+      STATE.index = 0; STATE.score = 0; STATE.answers = [];
+      setProgress();
+      showQuestion();
+    });
+    document.getElementById('btnNext').addEventListener('click', startRound);
+    setProgress();
+  }
+
+  function startRound(){
+    STATE.pool = sampleN(QUESTIONS, 5);
+    STATE.index = 0;
+    STATE.score = 0;
+    STATE.answers = [];
+    setProgress();
+    showQuestion();
+  }
+
+  function resetLevel(){
+    STATE.level = 1; saveLevel(); setProgress();
+  }
+
+  // ======================= 起動処理 =======================
+  document.addEventListener('DOMContentLoaded', ()=>{
+    el.btnStart.addEventListener('click', startRound);
+    el.startInMain.addEventListener('click', startRound);
+    el.btnReset.addEventListener('click', resetLevel);
+    setProgress();
+  });
+  </script>
+</body>
+</html>
